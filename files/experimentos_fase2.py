@@ -152,9 +152,9 @@ guardar("f2_topk_vs_k.png")
 # ==================================================================== #
 print("\n=== Experimento 4: hard mining ===")
 EPOCHS = 60
-accs_normal = entrenar_por_epocas(epochs=EPOCHS)
+accs_normal = entrenar_por_epocas(n_hidden=4, epochs=EPOCHS)
 print("  entrenamiento normal completado")
-accs_hard = entrenar_hardmining(epochs=EPOCHS, top_pct=0.20)
+accs_hard = entrenar_hardmining(n_hidden=4, epochs=EPOCHS, top_pct=0.20)
 print("  entrenamiento con hard mining completado")
 
 for ep, (an, ah) in enumerate(zip(accs_normal, accs_hard), 1):

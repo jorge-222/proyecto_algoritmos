@@ -131,9 +131,9 @@ guardar("f4_sorts_vs_n.png")
 print("\n=== Experimento 3: comparacion final MLP vs k-NN ===")
 
 # --- MLP ---
-print("  Entrenando MLP...")
+print("  Entrenando MLP (h=4, modelo del protocolo)...")
 t0 = time.perf_counter()
-red, acc_mlp, _ = entrenar(n_hidden=64, lr=0.1, epochs=40,
+red, acc_mlp, _ = entrenar(n_hidden=4, lr=0.1, epochs=200,
                             batch_size=32, verbose=False)
 t_train_mlp = time.perf_counter() - t0
 

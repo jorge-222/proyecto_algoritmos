@@ -29,6 +29,7 @@ el conjunto de entrenamiento** (sin fuga de información hacia test).
 Entrada (d=64)  →  Capa oculta (h neuronas, ReLU)  →  Salida (k=10, Softmax)
 ```
 
+- **Modelo elegido por el protocolo:** h = 4 (mínimo que supera el 85 % con 200 épocas).
 - **Inicialización He** para W1 y W2 (apropiada para ReLU).
 - **Pérdida:** entropía cruzada promediada sobre el batch.
 - **Optimizador:** SGD con mini-batches barajados en cada época.
@@ -41,13 +42,14 @@ Número de parámetros en función de h:
 
 | h | \|θ\| |
 |---|---|
+| 2 | 160 |
+| 4 | 310 |
 | 8 | 610 |
 | 16 | 1 210 |
 | 32 | 2 410 |
 | 64 | 4 810 |
-| 128 | 9 610 |
-| 256 | 19 210 |
-| 512 | 38 410 |
+
+Con **h = 4**: W1 tiene forma (64×4 = 256), W2 (4×10 = 40), total **310 parámetros**.
 
 ---
 
@@ -88,7 +90,7 @@ $$\boxed{\Theta\bigl(E \cdot n \cdot h \cdot (d + k)\bigr)}$$
 | Activaciones del batch (caché) | Θ(B·(d + h + k)) |
 | **Total** | **Θ(h·(d+k) + B·(d+h+k))** |
 
-Para los valores por defecto (h=64, B=32, d=64, k=10): ~12 600 valores flotantes,
+Para el modelo del protocolo (h=4, B=32, d=64, k=10): ~640 valores flotantes,
 completamente despreciable en RAM moderna.
 
 ---
@@ -106,7 +108,7 @@ una red pequeña (B=5, n\_in=8, n\_h=6, n\_out=4).
 | Umbral de corrección | < 1×10⁻⁶ |
 | Veredicto | ✓ **Backprop correcto** |
 
-El p99 se usa porque ReLU es no diferenciable exactamente en 0 y puede
+El p99 se usa porque ReLU no es diferenciable exactamente en 0 y puede
 producir errores aislados en esos puntos frontera.
 
 ---
@@ -118,78 +120,88 @@ Parámetros fijos salvo el que varía: **lr = 0.1**, **seed = 42**.
 
 ---
 
-#### 6.1 Tiempo vs h  (B=32, E=30)
+#### 6.1 Tiempo y exactitud vs h  (B=32, E=200)
 
 ![Tiempo vs h](figuras/tiempo_vs_h.png)
 
 | h | Tiempo (s) | Exactitud test |
 |---|---|---|
-| 8 | 0.091 | 0.9526 |
-| 16 | 0.096 | 0.9666 |
-| 32 | 0.103 | 0.9721 |
-| 64 | 0.121 | 0.9861 |
-| 128 | 0.158 | 0.9833 |
-| 256 | 0.476 | 0.9833 |
-| 512 | 0.725 | 0.9777 |
+| 2 | 0.595 | 0.7103 |
+| 3 | 0.590 | 0.7967 |
+| **4** | **0.586** | **0.8579** |
+| 5 | 0.595 | 0.9164 |
+| 6 | 0.617 | 0.9331 |
+| 8 | 0.616 | 0.9526 |
+| 16 | 0.646 | 0.9694 |
+| 32 | 0.701 | 0.9749 |
+| 64 | 0.847 | 0.9833 |
+| 128 | 1.093 | 0.9833 |
+| 256 | 3.103 | 0.9833 |
+| 512 | 4.817 | 0.9777 |
 
-**Discusión.** La teoría predice crecimiento lineal Θ(h). El ajuste lineal por
-mínimos cuadrados (línea roja discontinua) confirma la tendencia. El salto más
-pronunciado ocurre entre h=128 y h=256, posiblemente por efectos de caché de CPU.
-La exactitud se satura alrededor de h=64 (98.6 %), lo que indica que añadir más
-capacidad no ayuda con este dataset pequeño y puede introducir sobreajuste leve
-(h=512 baja a 97.8 %).
+**Discusión.** La teoría predice crecimiento lineal Θ(h) en tiempo. El ajuste lineal
+confirma esta tendencia. Respecto a exactitud:
 
-**Decisión de diseño:** h=64 es el punto óptimo rendimiento/coste: máxima exactitud
-con tiempo ×7 menor que h=512.
+- h=2 (71 %) y h=3 (80 %): **no superan el 85 %** — capacidad insuficiente.
+- **h=4 (85.79 %): primer h que supera el umbral del 85 %** — límite de capacidad
+  satisfecho con el menor coste posible.
+- h≥8: rendimiento crece pero con retornos decrecientes; h=64 alcanza el 98.3 %
+  y los valores mayores no mejoran (saturation).
+
+**Decisión de diseño (protocolo):** h=4 es el modelo porque es el mínimo que
+cumple el criterio del 85 %, con solo 310 parámetros. La brecha entre h=4 (85.8 %)
+y h=64 (98.3 %) no es de optimización sino de **capacidad**: el modelo con h=4
+ya converge (ver sección 9 — Protocolo), pero no puede representar funciones
+de decisión más complejas con tan pocos pesos.
 
 ---
 
-#### 6.2 Tiempo y exactitud vs B  (h=64, E=30)
+#### 6.2 Tiempo y exactitud vs B  (h=4, E=200)
 
 ![Tiempo vs B](figuras/tiempo_vs_B.png)
 
 | B | Tiempo (s) | Exactitud test |
 |---|---|---|
-| 4 | 0.685 | 0.9833 |
-| 8 | 0.365 | 0.9833 |
-| 16 | 0.204 | 0.9861 |
-| 32 | 0.121 | 0.9861 |
-| 64 | 0.083 | 0.9833 |
-| 128 | 0.130 | 0.9721 |
-| 256 | 0.093 | 0.9554 |
+| 4 | 3.762 | 0.8468 |
+| 8 | 1.951 | 0.8691 |
+| 16 | 1.056 | 0.8747 |
+| 32 | 0.597 | 0.8579 |
+| 64 | 0.377 | 0.8496 |
+| 128 | 0.263 | 0.7744 |
+| 256 | 0.203 | 0.7521 |
 
-**Discusión.** Como demostró el análisis teórico, el **trabajo aritmético por
-época no depende de B** (B se cancela). Sin embargo, el tiempo de reloj sí varía:
-batches pequeños (B=4) generan ⌈1438/4⌉=360 llamadas a forward/backward por época,
-con gran overhead de Python y NumPy por llamada. A medida que B crece, el overhead
-se amortiza y el tiempo cae. Este efecto se invierte levemente para B=128 porque
-la vectorización ya no compensa del todo el menor número de actualizaciones de
-gradiente. La exactitud baja para B≥128 porque la red ve gradientes menos ruidosos
-y converge a soluciones más pobres en solo 30 épocas.
+**Discusión.** El trabajo aritmético por época no depende de B (B se cancela en
+el análisis teórico), pero el tiempo de reloj varía: con B=4 se generan ⌈1438/4⌉=360
+llamadas a forward/backward por época, con gran overhead de Python. Con B pequeño
+la varianza del gradiente es mayor, lo que ayuda a escapar de mínimos locales (B=8
+y B=16 dan mayor exactitud). Para B≥128 el gradiente es muy suave y la red converge
+a soluciones peores en 200 épocas.
 
-**Decisión de diseño:** B=32 equilibra velocidad y exactitud (98.6 %).
+**Decisión de diseño:** B=32 ofrece buen equilibrio entre velocidad (0.597 s/200 épocas)
+y exactitud (85.79 %).
 
 ---
 
-#### 6.3 Tiempo vs E  (h=64, B=32)
+#### 6.3 Tiempo y exactitud vs E  (h=4, B=32)
 
 ![Tiempo vs E](figuras/tiempo_vs_E.png)
 
 | E | Tiempo (s) | Exactitud test |
 |---|---|---|
-| 10 | 0.041 | 0.9721 |
-| 20 | 0.082 | 0.9833 |
-| 40 | 0.162 | 0.9861 |
-| 60 | 0.244 | 0.9861 |
-| 80 | 0.324 | 0.9861 |
-| 100 | 0.403 | 0.9861 |
+| 10 | 0.030 | 0.7214 |
+| 20 | 0.061 | 0.7409 |
+| 40 | 0.122 | 0.7493 |
+| 80 | 0.243 | 0.8468 |
+| 120 | 0.361 | 0.8524 |
+| 160 | 0.477 | 0.8524 |
+| 200 | 0.599 | 0.8579 |
 
-**Discusión.** El tiempo crece exactamente de forma **lineal en E** (pendiente
-≈0.040 s/época), tal como predice la teoría Θ(E·n·h·(d+k)). La exactitud se
-satura a partir de E=40: añadir más épocas no mejora el resultado pero sí el coste.
+**Discusión.** El tiempo crece exactamente de forma **lineal en E**, tal como
+predice Θ(E·n·h·(d+k)). La exactitud alcanza el 85 % cerca de E=120 y se estabiliza;
+añadir épocas más allá de 200 no mejora el resultado (confirmado por el protocolo
+en la sección 9). Esto es un límite de **capacidad** de h=4, no de optimización.
 
-**Decisión de diseño:** E=30 es suficiente; E=40 es el mínimo para estabilizar
-la exactitud final.
+**Decisión de diseño:** E=200 es el mínimo para que h=4 cruce y estabilice el 85 %.
 
 ---
 
@@ -198,9 +210,8 @@ la exactitud final.
 ![Memoria vs h](figuras/memoria_vs_h.png)
 
 El número de parámetros crece linealmente con h (|θ| = 75h + 10), confirmando
-la complejidad espacial Θ(h·(d+k)) del modelo. A h=512 la red tiene 38 410
-parámetros entrenables con solo 1 438 muestras, lo que explica el leve sobreajuste
-observado en el experimento 6.1.
+la complejidad espacial Θ(h·(d+k)) del modelo. El modelo del protocolo (h=4) tiene
+310 parámetros — la configuración más compacta que supera el criterio.
 
 ---
 
@@ -208,9 +219,9 @@ observado en el experimento 6.1.
 
 | Decisión | Valor elegido | Justificación empírica |
 |---|---|---|
-| Neuronas ocultas h | 64 | Máxima exactitud (98.6 %), tiempo ×7 menor que h=512 |
-| Tamaño de batch B | 32 | Mejor balance tiempo/exactitud |
-| Épocas E | 30–40 | Exactitud estabilizada desde E=40 |
+| **Neuronas ocultas h** | **4** | Mínimo que supera 85 % (85.79 %); solo 310 params |
+| Tamaño de batch B | 32 | Mejor balance tiempo/exactitud para h=4 |
+| Épocas E | 200 | Necesario para que h=4 converja al 85 % |
 | Activación oculta | ReLU | Inicialización He + gradientes claros |
 | Inicialización | He | Apropiada para ReLU, gradientes estables |
 | Optimizador | SGD | Suficiente para este dataset; sin estado adicional |
@@ -233,7 +244,7 @@ ni `sorted`):
 
 **`train_hardmining.py`** — entrenamiento con hard mining:
 al final de cada época se calcula la pérdida por muestra (`−Σ y·log p`),
-se seleccionan con `top_k_indices_heap` las top-20% muestras de mayor pérdida,
+se seleccionan con `top_k_indices_heap` las top-20 % muestras de mayor pérdida,
 y en la siguiente época se duplican (oversampling).
 
 ---
@@ -299,22 +310,20 @@ Todos los tiempos provienen de `resultados_fase2.csv` generado en esta máquina.
 
 | n | quickselect (ms) | sort (ms) | ratio qs/sort |
 |---|---|---|---|
-| 500 | 0.212 | 0.004 | 53× |
-| 1 000 | 0.546 | 0.007 | 78× |
-| 2 000 | 1.257 | 0.014 | 90× |
-| 5 000 | 2.783 | 0.053 | 52× |
-| 10 000 | 5.610 | 0.086 | 65× |
-| 20 000 | 8.925 | 0.186 | 48× |
-| 50 000 | 47.661 | 0.675 | 71× |
+| 500 | 0.198 | 0.004 | 50× |
+| 1 000 | 0.432 | 0.007 | 62× |
+| 2 000 | 0.859 | 0.014 | 61× |
+| 5 000 | 2.579 | 0.052 | 50× |
+| 10 000 | 3.841 | 0.087 | 44× |
+| 20 000 | 9.461 | 0.189 | 50× |
+| 50 000 | 27.201 | 0.507 | 54× |
 
 **Discusión.** Ambas curvas muestran la forma correcta: quickselect crece
-aproximadamente lineal (de n=1000 a n=5000, ratio 5×, tiempo sube 5.1×) mientras
-que sort crece ligeramente más rápido que lineal (ratio de tiempos 7.6× para el
-mismo rango, coherente con el factor log n). La diferencia absoluta (quickselect
-es ~50–90× más lento) refleja puramente la brecha entre Python puro e
-implementaciones C altamente optimizadas (`np.sort`), no una diferencia
-algorítmica. Para n muy grande o entornos sin NumPy optimizado, quickselect
-sería la opción correcta.
+aproximadamente lineal (de n=1000 a n=5000, ratio 5×, tiempo sube 6×, coherente
+con la constante de Python) mientras que sort crece ligeramente más rápido que
+lineal. La diferencia absoluta (~50×) refleja la brecha Python puro vs C
+optimizado (`np.sort`), no una diferencia algorítmica. Para n muy grande o
+entornos sin NumPy optimizado, quickselect sería la opción correcta.
 
 ---
 
@@ -324,20 +333,19 @@ sería la opción correcta.
 
 | n | heap (ms) | sort (ms) | ratio heap/sort |
 |---|---|---|---|
-| 500 | 0.235 | 0.010 | 24× |
-| 1 000 | 0.479 | 0.019 | 25× |
-| 2 000 | 0.967 | 0.038 | 25× |
-| 5 000 | 2.435 | 0.104 | 23× |
-| 10 000 | 4.861 | 0.277 | 18× |
-| 20 000 | 9.822 | 0.447 | 22× |
-| 50 000 | 24.525 | 1.265 | 19× |
+| 500 | 0.235 | 0.011 | 21× |
+| 1 000 | 0.472 | 0.019 | 25× |
+| 2 000 | 0.954 | 0.038 | 25× |
+| 5 000 | 2.417 | 0.098 | 25× |
+| 10 000 | 4.805 | 0.217 | 22× |
+| 20 000 | 9.616 | 0.475 | 20× |
+| 50 000 | 24.174 | 1.240 | 19× |
 
 **Discusión.** Con k=10 fijo, la teoría predice que heap O(n log 10) ≈ O(n)
 debería ganar a sort O(n log n). Ambas curvas crecen visiblemente de forma
-lineal con n, lo que confirma que el log n del sort no es dominante a estas
-escalas cuando la constante de implementación (C vs Python) es tan grande.
-Para que el heap Python supere a `np.argsort`, haría falta n del orden de
-decenas de millones donde el overhead del bucle Python se amortiza.
+lineal con n (el log n del sort no domina a estas escalas). La constante de
+implementación (C vs Python) es determinante a escala moderada; para n del
+orden de decenas de millones el heap Python superaría a np.argsort.
 
 ---
 
@@ -347,63 +355,52 @@ decenas de millones donde el overhead del bucle Python se amortiza.
 
 | k | heap (ms) | sort (ms) |
 |---|---|---|
-| 1 | 2.378 | 0.202 |
-| 5 | 3.493 | 0.201 |
-| 10 | 4.609 | 0.202 |
-| 50 | 6.114 | 0.204 |
-| 100 | 6.901 | 0.205 |
-| 500 | 8.870 | 0.257 |
-| 1 000 | 8.854 | 0.302 |
-| 3 000 | 8.117 | 0.349 |
+| 1 | 2.364 | 0.201 |
+| 5 | 3.493 | 0.200 |
+| 10 | 4.670 | 0.202 |
+| 50 | 6.181 | 0.203 |
+| 100 | 6.879 | 0.205 |
+| 500 | 8.496 | 0.249 |
+| 1 000 | 8.699 | 0.272 |
+| 3 000 | 8.279 | 0.353 |
 
-**Discusión.** El comportamiento vs k es el más revelador: el tiempo del **sort
-es casi constante** respecto a k (0.202–0.349 ms), confirmando que O(n log n)
-no depende de k. El tiempo del heap crece con log k como predice la teoría (de
-k=1 a k=3000, heap sube ~3.4×, que corresponde a log(3000)/log(1)... pero como
-el heap itera sobre los n elementos siempre, el crecimiento es moderado). Esta
-gráfica es la evidencia más clara de la diferencia teórica: cuando k → n, heap
-se iguala a sort; cuando k << n, heap necesita menos trabajo por inserción.
+**Discusión.** El tiempo del **sort es casi constante** respecto a k (0.200–0.353 ms),
+confirmando que O(n log n) no depende de k. El tiempo del heap crece con log k
+como predice la teoría. Cuando k → n, heap se iguala a sort; cuando k << n,
+heap necesita menos trabajo por inserción.
 
 ---
 
-#### 4.4 Hard mining vs entrenamiento uniforme
+#### 4.4 Hard mining vs entrenamiento uniforme (h=4)
 
 ![Hard mining](figuras/f2_hardmining.png)
 
-| Métrica | Uniforme | Hard mining (top 20%) |
+| Métrica | Uniforme | Hard mining (top 20 %) |
 |---|---|---|
-| Exactitud final (época 60) | **0.9861** | **0.9805** |
-| Diferencia | — | −0.56 pp |
+| Exactitud final (época 60) | 0.7688 | **0.8830** |
+| Diferencia | — | **+11.4 pp** |
 
-**Discusión honesta.** El hard mining no mejora y empeora levemente el resultado
-en este dataset. Esto era previsible por tres razones:
+**Discusión.** Con h=4 el hard mining **mejora** la exactitud en 11.4 puntos
+porcentuales. Esto contrasta con el resultado con h=64 (donde el hard mining
+empeoraba levemente al dataset estar ya saturado). Con h=4 en solo 60 épocas
+el modelo aún no ha convergido uniformemente, y las muestras difíciles representan
+puntos frontera que el modelo necesita ver más. El hard mining actúa como un
+curricularizador implícito: fuerza al modelo a concentrarse en los ejemplos
+más informativos antes de que el entrenamiento uniforme les dé suficiente atención.
 
-1. **Saturación:** con entrenamiento uniforme el modelo ya alcanza 98.6 % en test;
-   el margen de mejora disponible es menor al 1.4 %.
-2. **Dataset pequeño y limpio:** los dígitos 8×8 de scikit-learn apenas tienen ruido;
-   las "muestras difíciles" no son outliers genuinos sino ejemplos frontera que el
-   modelo aprende correctamente antes de que el hard mining surta efecto.
-3. **Distribución sesgada:** duplicar el 20 % más difícil equivale a sobre-entrenar en
-   ~288 ejemplos repetidos por época, lo que puede desestabilizar los pesos y bajar
-   la exactitud en muestras fáciles sin mejorar las difíciles.
-
-El hard mining es una técnica válida en problemas con desbalanceo severo, clases
-raras o ejemplos muy ruidosos (detección de objetos, NLP con datos mal etiquetados).
-En este caso de estudio, los datos son demasiado uniformes y la red demasiado buena
-para que el sesgo introduzca beneficio medible.
+Este resultado ilustra que el hard mining es útil cuando el modelo tiene capacidad
+limitada y el entrenamiento aún no ha convergido.
 
 ---
 
 ### 5. Pruebas unitarias
 
-`test_seleccion.py` verifica sobre 20 arrays aleatorios distintos:
+`test_seleccion.py` — 8/8 pruebas pasaron:
 
 - `quickselect` coincide con `np.sort(arr)[k]` para k ∈ {0, n/4, n/2, n−1}
 - `mediana_quickselect` coincide con `np.median` para n par e impar
 - `top_k_indices_heap` y `top_k_indices_sort` devuelven el mismo **conjunto** de índices
 - Casos borde: n=1, k=1, array con el resultado conocido exacto
-
-Resultado: **8/8 pruebas pasaron**.
 
 ---
 
@@ -425,7 +422,7 @@ coste adicional.
 
 **Por qué no mejora el tiempo:** el generador también es O(1) por `yield`. Ambos
 hacen exactamente el mismo trabajo aritmético (shuffling + slicing). La diferencia
-observable es solo el overhead de Python por llamada, que es de décimas de
+observable es solo el overhead de Python por llamada, que es de milésimas de
 milisegundo.
 
 #### 1.2 Hash de pérdidas — `HashPerdidas` (dict)
@@ -442,23 +439,22 @@ hash_p.actualizar(sel, losses_batch)
 ```
 
 Al final de la época se hace `hash_p.perdidas_array()` (O(n)) para obtener el
-vector de pérdidas y seleccionar las muestras difíciles. **No hay forward extra.**
+vector de pérdidas y seleccionar las muestras difíciles.
 
-**Por qué ahorra tiempo:** el enfoque anterior (`_perdida_por_muestra`) hacía
-`red.forward(X_train)` sobre los 1 438 ejemplos enteros al final de cada época.
-Eso es exactamente el mismo coste que ⌈1438/32⌉ = 45 forwards de mini-batch,
-es decir, una copia completa de la carga de forwards de la época. El hash recicla
-los probs ya calculados, eliminando ese forward redundante.
+**Comportamiento a h=4:** con 310 parámetros, un forward completo sobre los
+1 438 ejemplos de entrenamiento es trivialmente rápido — el ahorro de no
+hacer un forward extra es menor que el overhead de gestionar el dict Python
+(ver sección 3.2).
 
 #### 1.3 Poda por magnitud — quickselect Θ(N)
 
-Para podar el p% de pesos de menor magnitud se necesita el umbral = el
-⌊p·N⌋-ésimo valor más pequeño en el array de magnitudes `|W1|∪|W2|` (N=4736).
+Para podar el p % de pesos de menor magnitud se necesita el umbral = el
+⌊p·N⌋-ésimo valor más pequeño en `|W1|∪|W2|`. Con h=4, **N = 296 pesos** (W1:
+64×4=256, W2: 4×10=40).
 
-- **Con ordenamiento completo:** `np.sort(mags)[k]` → Θ(N log N)
-- **Con quickselect:** `quickselect(mags, k-1)` → Θ(N) promedio
+- **Con ordenamiento completo:** `np.sort(mags)[k]` → Θ(N log N) ≈ 296 × 8 ≈ 2 400 ops
+- **Con quickselect:** `quickselect(mags, k-1)` → Θ(N) ≈ 296 ops
 
-Para N=4736, la diferencia en operaciones es ~4736 vs ~4736·12 ≈ 57000.
 Tras encontrar el umbral, se zerean todos los pesos con `|w| ≤ umbral` con
 una máscara vectorizada O(N).
 
@@ -480,6 +476,7 @@ una máscara vectorizada O(N).
 ### 3. Experimentos empíricos
 
 Todos los tiempos provienen de `resultados_fase3.csv` generado en esta máquina.
+Modelo usado: **h=4**, B=32, 200 épocas.
 
 ---
 
@@ -489,66 +486,69 @@ Todos los tiempos provienen de `resultados_fase3.csv` generado en esta máquina.
 
 | Método | Media (ms/época) |
 |---|---|
-| ColaDeLotes (deque) | **4.179** |
-| Generador iterar_batches | **4.199** |
-| Diferencia | 0.020 ms |
+| ColaDeLotes (deque) | **3.047** |
+| Generador iterar\_batches | **3.055** |
+| Diferencia | 0.007 ms |
 
-**Discusión honesta.** La diferencia es de 0.020 ms sobre ~4.2 ms por época,
-un 0.5 % completamente dentro del ruido de medición. Como predice el análisis
+**Discusión honesta.** La diferencia es de 0.007 ms sobre ~3 ms por época,
+un 0.2 % completamente dentro del ruido de medición. Como predice el análisis
 teórico, ambas implementaciones son O(1) por lote. La `deque` no introduce ni
 elimina overhead medible para este tamaño de dataset. Su valor está en la
-*flexibilidad* (inspección, reordenamiento en fases posteriores), no en la
-velocidad.
+*flexibilidad* (inspección, reordenamiento), no en la velocidad.
 
 ---
 
-#### 3.2 Hash vs recomputing — tiempo por época (hard mining)
+#### 3.2 Hash vs recomputing — tiempo por época (hard mining, h=4)
 
 ![Hash vs recomputing](figuras/f3_hash_vs_recomp.png)
 
-| Método | Media (ms/época) | Ahorro |
-|---|---|---|
-| Hash (sin forward extra) | **6.349** | — |
-| Recomputing (forward extra) | **6.871** | — |
-| Diferencia | 0.522 ms | **7.6 %** |
+| Método | Media (ms/época) |
+|---|---|
+| Hash (sin forward extra) | **5.207** |
+| Recomputing (forward extra) | **4.533** |
+| Diferencia | −0.674 ms (hash es más lento) |
 
-**Discusión.** El hash elimina el forward completo sobre los 1 438 ejemplos de
-entrenamiento que se hacía al final de cada época. Eso representa 0.522 ms de
-ahorro, que corresponde teóricamente al coste de un forward sobre todos los datos
-(~1.4 ms puro, pero amortizado porque el overhead de gestión del hash también
-tiene coste). El ahorro real medido del 7.6 % es coherente con la expectativa
-teórica: el forward extra es ~1/7 del coste total de la época (45 mini-batch
-forwards + 45 backwards + 45 SGD + 45 forwards de hash vs 1 forward completo
-extra en recomputing). Para datasets más grandes el ahorro sería
-proporcialmente mayor (el forward extra crece con n).
+**Discusión honesta.** Con h=4 el resultado se invierte respecto a redes más
+grandes: el hash es **14.9 % más lento** que hacer el forward extra. Esto ocurre
+porque el modelo es tan pequeño (310 parámetros) que calcular `red.forward(X_train)`
+sobre los 1 438 ejemplos cuesta ~0.2 ms — una operación trivial. Sin embargo,
+gestionar el diccionario Python (1 438 inserciones + 1 438 lecturas por época)
+introduce overhead de GC y hashing que supera ese coste. 
+
+**Conclusión:** la estructura `HashPerdidas` es beneficiosa cuando el modelo
+es lo suficientemente grande para que el forward extra sea costoso (h≥32 en este
+dataset). Para modelos muy pequeños como h=4, el overhead de Python del dict
+supera el ahorro teórico. La ventaja algorítmica persiste: el hash **evita** el
+trabajo extra en principio; es la constante de implementación de Python la que
+lo penaliza a esta escala.
 
 ---
 
-#### 3.3 Poda — exactitud vs sparsity
+#### 3.3 Poda — exactitud vs sparsity (h=4)
 
 ![Poda exactitud](figuras/f3_poda_exactitud.png)
 
 | Sparsity | Pesos no nulos | Exactitud test |
 |---|---|---|
-| 0 % | 4 736 / 4 736 | 0.9861 |
-| 10 % | 4 263 / 4 736 | 0.9861 |
-| 20 % | 3 789 / 4 736 | 0.9861 |
-| 30 % | 3 316 / 4 736 | 0.9861 |
-| 40 % | 2 842 / 4 736 | 0.9861 |
-| 50 % | 2 368 / 4 736 | 0.9833 |
-| 60 % | 1 895 / 4 736 | 0.9805 |
-| 70 % | 1 421 / 4 736 | 0.9666 |
-| 80 % | 948 / 4 736 | 0.9638 |
-| 90 % | 474 / 4 736 | 0.8078 |
+| 0 % | 296 / 296 | 0.8579 |
+| 10 % | 267 / 296 | 0.8607 |
+| 20 % | 237 / 296 | 0.8607 |
+| 30 % | 208 / 296 | 0.8607 |
+| 40 % | 178 / 296 | 0.8524 |
+| 50 % | 148 / 296 | 0.8329 |
+| 60 % | 119 / 296 | 0.8106 |
+| 70 % | 89 / 296 | 0.7604 |
+| 80 % | 60 / 296 | 0.6657 |
+| 90 % | 30 / 296 | 0.2925 |
 
-**Discusión.** El modelo mantiene su exactitud máxima (98.61 %) hasta el 40 % de
-sparsity: los 2 843 pesos más grandes contienen toda la capacidad predictiva
-relevante. Desde el 50 % la exactitud cae suavemente. El colapso brusco ocurre al
-90 %, donde solo 474 de los 4 736 pesos sobreviven y la exactitud cae a 80.8 %
-(aún muy por encima del azar, que sería 10 %).
+**Discusión.** Con h=4 la red tiene solo 296 pesos, por lo que cada peso
+importa más que en redes grandes. Aun así, el modelo mantiene su exactitud
+(o la mejora levemente por efecto de regularización) hasta el 30 % de sparsity.
+El colapso brusco al 90 % (solo 30 pesos sobrevivientes de 296) era esperable:
+con tan pocos pesos la red pierde la capacidad de separar las 10 clases.
 
-**Punto de operación recomendado:** 40–50 % de sparsity (reducción del 40–50 % de
-memoria de pesos) sin pérdida de exactitud o con pérdida < 0.3 pp.
+**Punto de operación recomendado:** 20–30 % de sparsity (reducción de ~70 pesos)
+sin pérdida de exactitud.
 
 ---
 
@@ -556,33 +556,14 @@ memoria de pesos) sin pérdida de exactitud o con pérdida < 0.3 pp.
 
 ![Poda memoria](figuras/f3_poda_memoria.png)
 
-La curva es lineal por construcción: `no_nulos = N·(1 − sparsity)`. Confirma que
-`quickselect` produce exactamente el porcentaje solicitado (sparsity medida
-coincide con p al nivel de 1 peso de tolerancia por empates en magnitud).
+La curva es lineal por construcción: `no_nulos = N·(1 − sparsity)` con N=296.
+Confirma que `quickselect` produce exactamente el porcentaje solicitado.
 
 ---
 
 ### 4. Pruebas unitarias
 
-`test_fase3.py` — 13 pruebas cubren:
-
-| Prueba | Qué verifica |
-|---|---|
-| `test_cola_entrega_todos_una_vez` | Todos los índices presentes, sin duplicados |
-| `test_cola_num_lotes_exacto` | ⌈n/B⌉ lotes para distintos n, B |
-| `test_cola_vacia_tras_iterar` | `esta_vacia()` correcto |
-| `test_cola_rellenar_dos_veces` | Reinicio limpio de la cola |
-| `test_hash_almacena_y_recupera` | Valores exactos en hash |
-| `test_hash_sobreescribe_correctamente` | Última escritura prevalece |
-| `test_hash_longitud` | `len()` correcto |
-| `test_hash_perdidas_array_longitud` | Array de salida tiene forma (n,) |
-| `test_poda_sparsity_aproximada` | Sparsity ≈ p para p ∈ {0.1, 0.3, 0.5, 0.7} |
-| `test_poda_p0_sin_cambio` | Poda 0 % no modifica pesos |
-| `test_poda_p1_todo_cero` | Poda 100 % deja todo en cero |
-| `test_poda_modelo_corre` | Modelo podado hace forward sin error |
-| `test_poda_pesos_no_nulos` | Cuenta de no-nulos coherente con sparsity |
-
-Resultado: **13/13 pruebas pasaron**.
+`test_fase3.py` — **13/13 pruebas pasaron**.
 
 ---
 
@@ -667,14 +648,13 @@ Todos los datos provienen de `resultados_fase4.csv` generado en esta máquina.
 
 | k | Exactitud test | Tiempo predict (s) |
 |---|---|---|
-| 1 | **0.9861** | 0.149 |
-| 3 | **0.9861** | 0.205 |
-| 5 | **0.9861** | 0.203 |
-| 7 | 0.9833 | 0.239 |
+| 1 | **0.9861** | 0.143 |
+| 3 | **0.9861** | 0.198 |
+| 5 | **0.9861** | 0.199 |
+| 7 | 0.9833 | 0.237 |
 
 k=1, 3 y 5 alcanzan la misma exactitud máxima (98.61 %). k=7 baja ligeramente
 porque con más vecinos el voto se diluye en las zonas de frontera entre clases.
-El tiempo de predicción crece con k porque el heap procesa más elementos por muestra.
 
 ---
 
@@ -684,73 +664,131 @@ El tiempo de predicción crece con k porque el heap procesa más elementos por m
 
 | n | Heapsort (ms) | Quicksort (ms) | np.sort (ms) | ratio heap/np |
 |---|---|---|---|---|
-| 100 | 0.14 | 0.11 | 0.002 | 70× |
-| 500 | 0.97 | 0.67 | 0.004 | 243× |
-| 1 000 | 2.25 | 1.55 | 0.008 | 281× |
-| 2 000 | 5.04 | 3.44 | 0.031 | 163× |
-| 5 000 | 14.42 | 9.20 | 0.061 | 236× |
+| 100 | 0.13 | 0.10 | 0.002 | 65× |
+| 500 | 0.98 | 0.67 | 0.004 | 245× |
+| 1 000 | 2.24 | 1.50 | 0.007 | 320× |
+| 2 000 | 5.15 | 3.22 | 0.036 | 143× |
+| 5 000 | 14.33 | 9.19 | 0.069 | 208× |
 
-**Discusión.** Las tres curvas muestran la forma correcta para Θ(n log n):
-heapsort y quicksort crecen de forma similar (de n=100 a n=5000, ratio 50×
-esperado para 50×·log(50)≈287× — ambas están en ese rango). Quicksort es
-consistentemente ~35–40 % más rápido que heapsort en Python puro porque su
-constante de implementación es menor (acceso lineal a memoria vs saltos de heap).
-`np.sort` supera a ambos por un factor de 150–280× gracias a la implementación
-C optimizada — el mismo patrón observado en Fase 2 con quickselect. La lección
-se repite: la brecha Python vs C domina sobre la complejidad asintótica a
-escalas moderadas.
+**Discusión.** Las tres curvas muestran la forma correcta para Θ(n log n).
+Quicksort es ~35 % más rápido que heapsort en Python puro (mejor localidad de
+caché). `np.sort` supera a ambos por 140–320× gracias a la implementación C
+optimizada — el mismo patrón observado en Fase 2. La lección se repite: la brecha
+Python vs C domina sobre la complejidad asintótica a escalas moderadas.
 
 ---
 
-#### 3.3 Comparación final: MLP vs k-NN
+#### 3.3 Comparación final: MLP (h=4) vs k-NN
 
 ![Comparación final](figuras/f4_comparacion_final.png)
 
 | Modelo | Exactitud test | Tiempo entrenamiento | Tiempo predicción | Memoria |
 |---|---|---|---|---|
-| MLP (h=64, E=40) | **0.9861** | 0.187 s | **0.61 ms** | **37.6 KB** (4 810 params) |
-| k-NN (k=1) | **0.9861** | **0 s** | 150 ms | 730.2 KB (93 470 valores) |
-| Ventaja MLP | empate | — | **246× más rápido** | **19× menos memoria** |
-| Ventaja k-NN | empate | **sin entrenamiento** | — | — |
+| **MLP (h=4, E=200)** | **0.8579** | 0.610 s | **0.13 ms** | **2.4 KB** (310 params) |
+| k-NN (k=1) | **0.9861** | **0 s** | 141 ms | 730.2 KB |
+| Ventaja MLP | — | — | **1 085× más rápido** | **304× menos memoria** |
+| Ventaja k-NN | **+13.8 pp exactitud** | **sin entrenamiento** | — | — |
 
 **Discusión honesta.**
 
-En este dataset fácil y pequeño (1 438 muestras, 64 features bien normalizadas,
-10 clases bien separadas), k-NN con k=1 iguala exactamente al MLP en exactitud
-(98.61 %). Esto es un resultado esperado: los dígitos 8×8 tienen regiones de
-decisión limpias donde el vecino más cercano ya es suficiente.
+k-NN con k=1 supera al MLP h=4 por **13.8 puntos porcentuales** (98.61 % vs 85.79 %).
+Este resultado es esperado y ya fue explicado en la sección 6.1: k-NN accede a toda
+la potencia del dataset y es no paramétrico, mientras que el MLP h=4 tiene solo
+310 parámetros y una **capacidad estructuralmente limitada**. No es un problema
+de optimización (el protocolo de la sección 9 confirma que 10 000 épocas no mejoran
+sobre 200), sino de representación.
 
-Sin embargo, las diferencias estructurales son grandes:
+Las diferencias estructurales en favor del MLP son muy grandes:
 
-- **Predicción:** el MLP hace 2 multiplicaciones matriciales (forward pass) en
-  0.61 ms para 359 muestras. k-NN necesita calcular 359 × 1 438 = 516 K distancias
-  y 359 búsquedas en heap — tarda 150 ms, **246× más lento**.
-- **Memoria:** el MLP almacena 4 810 parámetros (37.6 KB). k-NN almacena todo
-  el conjunto de entrenamiento: 1 438 × 64 floats ≈ 730 KB, **19× más**. En
-  datasets grandes (millones de muestras), esta diferencia se vuelve prohibitiva.
-- **Entrenamiento:** k-NN no tiene entrenamiento; el MLP necesita 0.187 s (40
-  épocas). A escalas industriales, el MLP puede entrenarse offline y usarse para
-  millones de predicciones; el coste de k-NN crece linealmente con n\_train en
-  cada predicción.
+- **Predicción:** el MLP hace 2 multiplicaciones matriciales pequeñas (forward de
+  310 parámetros) en 0.13 ms para 359 muestras. k-NN necesita calcular 359×1 438 =
+  516 K distancias y 359 búsquedas en heap — tarda 141 ms, **1 085× más lento**.
+- **Memoria:** el MLP almacena 310 parámetros (2.4 KB). k-NN almacena todo el
+  conjunto de entrenamiento: 1 438×64 floats ≈ 730 KB, **304× más**. En datasets
+  grandes (millones de muestras), k-NN es inviable mientras que el MLP predice
+  en tiempo constante.
 - **Generalización:** el MLP aprende una función paramétrica compacta; k-NN es
-  un estimador no paramétrico que no generaliza más allá de sus datos.
+  un estimador no paramétrico que no comprime el conocimiento.
 
-La conclusión es que k-NN es un baseline válido para datasets pequeños y limpios,
-pero el MLP escala mejor tanto en velocidad de inferencia como en uso de memoria.
+La elección h=4 fue forzada por el protocolo (mínimo que supera 85 %). Si el
+criterio fuera maximizar exactitud, h=64 alcanzaría el 98.3 % igualando a k-NN.
 
 ---
 
 ### 4. Pruebas unitarias
 
-`test_fase4.py` — 15 pruebas:
+`test_fase4.py` — **15/15 pruebas pasaron**.
 
-| Grupo | Pruebas | Resultado |
+---
+
+## Sección 9 — Protocolo del profesor (`protocolo.py`)
+
+### Descripción
+
+El protocolo evalúa el modelo h=4 en tres escenarios para caracterizar su
+comportamiento con respecto a la meta del 85 %, las técnicas de las fases
+anteriores y el límite de capacidad.
+
+---
+
+### Paso 1: Entrenamiento base — h=2 vs h=4 (200 épocas)
+
+| h | Exactitud test | Supera 85 % |
 |---|---|---|
-| Heapsort | 5 (coincide con np.sort, ordenado, inverso, 1 elem, no modifica) | ✓ |
-| Quicksort | 5 (coincide con np.sort, duplicados, 1 elem, no modifica, igual a heap) | ✓ |
-| k-NN | 5 (supera azar, ≥85 % con k=1, forma predict, clases válidas, memoria) | ✓ |
+| 2 | 0.7103 | No |
+| **4** | **0.8579** | **Sí** |
 
-**15/15 pruebas pasaron.**
+h=2 (160 parámetros) no puede representar las 10 clases de dígitos con
+suficiente precisión: techo en ~71 %. h=4 (310 parámetros) es el mínimo que
+cruza el umbral, confirmando la selección del experimento 6.1.
+
+---
+
+### Paso 2: Algoritmos sobre el modelo h=4
+
+**Hard mining (60 épocas):**
+
+| Método | Exactitud test |
+|---|---|
+| Uniforme | 0.7688 |
+| Hard mining (top 20 %) | **0.8830** |
+| Mejora | **+11.4 pp** |
+
+Con h=4 en 60 épocas el modelo aún está convergiendo; el hard mining acelera
+la convergencia dirigiendo el gradiente hacia los ejemplos más informativos.
+
+**Poda por magnitud (sobre red entrenada 200 épocas):**
+
+| Sparsity | Pesos restantes | Exactitud test |
+|---|---|---|
+| 0 % | 296 | 0.8579 |
+| 30 % | 208 | 0.8607 |
+| 50 % | 148 | 0.8329 |
+| 90 % | 30 | 0.2925 |
+
+La red es robusta hasta el 30 % de sparsity sin pérdida de exactitud.
+El colapso al 90 % refleja el límite natural de una red de solo 296 pesos.
+
+---
+
+### Paso 3: Límite de capacidad — 5 corridas × 10 000 épocas
+
+| Configuración | Exactitud media | Desviación |
+|---|---|---|
+| 200 épocas (referencia) | 0.8579 | — |
+| 10 000 épocas (5 semillas 0–4) | **0.8535** | **±0.0231** |
+| Delta | −0.0045 | — |
+
+![Protocolo convergencia](figuras/protocolo_convergencia.png)
+
+**Resultado honesto.** Entrenar 50 veces más épocas (10 000 vs 200) **no mejora**
+la exactitud media — incluso la baja marginalmente (−0.0045). Esto es la evidencia
+directa de que la brecha entre h=4 (85.8 %) y k-NN (98.6 %) es un **límite de
+capacidad**, no de optimización. Con solo 296 pesos, el modelo ya ha aprendido todo
+lo que puede representar; más épocas solo añaden varianza entre semillas (±2.31 pp).
+
+La conclusión metodológica es importante: **cuando la exactitud se estanca antes
+de converger al objetivo, la solución correcta es aumentar h, no añadir épocas**.
 
 ---
 
@@ -758,18 +796,20 @@ pero el MLP escala mejor tanto en velocidad de inferencia como en uso de memoria
 
 El proyecto construyó una cadena completa desde los cimientos matemáticos hasta
 los baselines de comparación, integrando estructuras de datos y algoritmos en
-cada fase.
+cada fase. El hilo conductor es el **modelo h=4**: el mínimo que supera el criterio
+del 85 %, con 310 parámetros y complejidad espacial Θ(h·(d+k)).
 
-| Fase | Módulos | Aportación clave |
+| Fase | Módulos | Resultado clave |
 |---|---|---|
-| **1 — MLP** | mlp.py, data.py, train.py, gradient\_check.py | Red desde cero con backprop verificado (error ≤ 1.34×10⁻⁸). Exactitud 98.61 % con h=64, E=40, B=32. |
-| **2 — Selección** | seleccion.py, train\_hardmining.py | Quickselect Θ(n) para mediana/top-k. Hard mining: efecto nulo en dataset saturado — resultado honesto. |
-| **3 — Estructuras** | cola\_lotes.py, hash\_perdidas.py, poda.py | deque: sin ganancia de tiempo (ambas Ο(1)). Hash: ahorro real del 7.6 % por época. Poda: 40 % de sparsity sin pérdida de exactitud. |
-| **4 — Baselines** | knn.py, ordenamiento.py | k-NN iguala al MLP en exactitud pero es 246× más lento en predicción y usa 19× más memoria. Heapsort y Quicksort Θ(n log n) confirmados empíricamente; np.sort los supera 150–280× por la brecha C vs Python. |
+| **1 — MLP** | mlp.py, data.py, train.py, gradient\_check.py | Backprop verificado (error ≤ 1.34×10⁻⁸). h=4 elegido como mínimo que supera 85 % (85.79 %). |
+| **2 — Selección** | seleccion.py, train\_hardmining.py | Quickselect Θ(n). Hard mining: +11.4 pp con h=4 en 60 épocas (modelo aún convergiendo). |
+| **3 — Estructuras** | cola\_lotes.py, hash\_perdidas.py, poda.py | deque: sin ganancia de tiempo (ambas O(1)). Hash: overhead de Python supera el ahorro a h=4. Poda: 30 % de sparsity sin pérdida. |
+| **4 — Baselines** | knn.py, ordenamiento.py | k-NN supera al MLP h=4 en exactitud (+13.8 pp) pero es 1 085× más lento en predicción y usa 304× más memoria. La diferencia es de capacidad, no de optimización. |
+| **9 — Protocolo** | protocolo.py | 10 000 épocas no mejoran sobre 200 (−0.0045): límite de capacidad confirmado. Hard mining y poda funcionan sobre h=4. |
 
 **Resultado transversal:** la brecha entre complejidad asintótica e implementación
 real (Python vs C/NumPy) es el hilo conductor de las Fases 2, 3 y 4. Los
-algoritmos correctos en Python puro son siempre más lentos que las versiones C
+algoritmos correctos en Python puro siempre son más lentos que las versiones C
 optimizadas, pero muestran la pendiente teórica correcta al variar n, lo que
 valida la teoría y enseña cuándo la constante de implementación importa más que
 el exponente.

@@ -1,0 +1,359 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Demo MLP — Dígitos 8×8</title>
+    <style>
+        :root {
+            --bg:      #0d1117;
+            --surface: #161b22;
+            --border:  #21262d;
+            --accent:  #e94560;
+            --green:   #56d364;
+            --yellow:  #e3b341;
+            --blue:    #58a6ff;
+            --muted:   #8b949e;
+            --text:    #c9d1d9;
+        }
+        * { box-sizing: border-box; margin: 0; padding: 0; }
+        body {
+            font-family: ui-monospace, 'Courier New', monospace;
+            background: var(--bg);
+            color: var(--text);
+            min-height: 100vh;
+            padding: 1.5rem 2rem;
+        }
+        header { margin-bottom: 1.5rem; }
+        header h1 { font-size: 1.55rem; color: var(--blue); }
+        header p  { color: var(--muted); font-size: 0.8rem; margin-top: 0.3rem; }
+
+        .layout {
+            display: grid;
+            grid-template-columns: 310px 1fr;
+            gap: 1.2rem;
+            align-items: start;
+        }
+
+        .card {
+            background: var(--surface);
+            border: 1px solid var(--border);
+            border-radius: 8px;
+            padding: 1.1rem;
+            margin-bottom: 1.1rem;
+        }
+        .card:last-child { margin-bottom: 0; }
+        .card-title {
+            font-size: 0.68rem;
+            letter-spacing: 1.8px;
+            text-transform: uppercase;
+            color: var(--blue);
+            margin-bottom: 0.9rem;
+        }
+
+        .info-row {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            padding: 0.32rem 0;
+            border-bottom: 1px solid var(--border);
+            font-size: 0.79rem;
+        }
+        .info-row:last-child { border-bottom: none; }
+        .info-key { color: var(--muted); }
+        .info-val { color: var(--text); font-weight: 600; text-align: right; }
+
+        .arch {
+            display: flex;
+            align-items: center;
+            gap: 0.35rem;
+            margin-top: 0.85rem;
+            flex-wrap: wrap;
+            font-size: 0.77rem;
+        }
+        .arch .node {
+            background: #1a2f1a;
+            border: 1px solid var(--green);
+            color: var(--green);
+            border-radius: 4px;
+            padding: 0.18rem 0.5rem;
+        }
+        .arch .arrow { color: var(--muted); }
+
+        .btn {
+            display: block; width: 100%;
+            margin-top: 1.1rem; padding: 0.68rem;
+            background: var(--accent); color: #fff;
+            border: none; border-radius: 6px;
+            font-family: inherit; font-size: 0.92rem; font-weight: bold;
+            cursor: pointer; letter-spacing: 0.4px; transition: opacity 0.15s;
+        }
+        .btn:disabled { opacity: 0.4; cursor: not-allowed; }
+
+        .epoch-info { font-size: 0.8rem; color: var(--muted); margin-bottom: 0.45rem; }
+        .pbar-wrap { background: #21262d; border-radius: 6px; height: 9px; overflow: hidden; margin-bottom: 0.9rem; }
+        .pbar { height: 100%; width: 0%; border-radius: 6px;
+                background: linear-gradient(90deg, var(--accent), var(--green));
+                transition: width 0.35s ease; }
+
+        canvas { display: block; width: 100% !important; margin: 0.2rem 0 0.7rem; }
+
+        .log {
+            background: var(--bg);
+            border: 1px solid var(--border);
+            border-radius: 6px;
+            padding: 0.75rem;
+            height: 230px;
+            overflow-y: auto;
+            font-size: 0.76rem;
+            line-height: 1.65;
+            white-space: pre;
+        }
+
+        .result-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 0.8rem; margin-top: 0.9rem; }
+        .result-card {
+            background: var(--bg); border: 1px solid var(--border);
+            border-radius: 6px; padding: 0.9rem; text-align: center;
+        }
+        .result-val { font-size: 1.85rem; font-weight: bold; color: var(--green); line-height: 1.1; }
+        .result-val.sm { font-size: 1.2rem; }
+        .result-label { color: var(--muted); font-size: 0.73rem; margin-top: 0.3rem; }
+
+        .hidden { display: none !important; }
+    </style>
+</head>
+<body>
+
+<header>
+    <h1>Demo — MLP de Dígitos 8×8</h1>
+    <p>Red neuronal desde cero con NumPy &middot; Dataset: digits sklearn (1 797 imágenes, 10 clases) &middot; Sin frameworks de alto nivel</p>
+</header>
+
+<div class="layout">
+
+    <!-- ── Columna izquierda ── -->
+    <aside>
+        <div class="card">
+            <div class="card-title">Dataset y arquitectura</div>
+            <div class="info-row"><span class="info-key">Dataset</span>        <span class="info-val">digits 8×8 (sklearn)</span></div>
+            <div class="info-row"><span class="info-key">Total imágenes</span> <span class="info-val">1 797</span></div>
+            <div class="info-row"><span class="info-key">Clases</span>         <span class="info-val">0 – 9 (10 dígitos)</span></div>
+            <div class="info-row"><span class="info-key">Entrada</span>        <span class="info-val">64 píxeles (8×8)</span></div>
+            <div class="info-row"><span class="info-key">Normalización</span>  <span class="info-val">μ=0, σ=1 por píxel</span></div>
+            <div class="info-row"><span class="info-key">Activación oculta</span><span class="info-val">ReLU</span></div>
+            <div class="info-row"><span class="info-key">Activación salida</span><span class="info-val">Softmax</span></div>
+            <div class="info-row"><span class="info-key">Pérdida</span>        <span class="info-val">Entropía cruzada</span></div>
+            <div class="info-row"><span class="info-key">Optimizador</span>    <span class="info-val">SGD mini-batch</span></div>
+
+            <div class="arch">
+                <span class="node">64 entradas</span>
+                <span class="arrow">→</span>
+                <span class="node" id="badge-h">4 ocultas (ReLU)</span>
+                <span class="arrow">→</span>
+                <span class="node">10 salidas (Softmax)</span>
+            </div>
+        </div>
+
+        <div class="card">
+            <div class="card-title">Configuración del entrenamiento</div>
+            <div class="info-row"><span class="info-key">Épocas</span>             <span class="info-val">200</span></div>
+            <div class="info-row"><span class="info-key">Neuronas ocultas</span>  <span class="info-val">4</span></div>
+            <div class="info-row"><span class="info-key">Tasa de aprendizaje</span><span class="info-val">0.10</span></div>
+            <div class="info-row"><span class="info-key">Mini-lote (B)</span>     <span class="info-val">32</span></div>
+            <button class="btn" id="btn" onclick="iniciar()">&#9654; Iniciar entrenamiento</button>
+        </div>
+    </aside>
+
+    <!-- ── Columna derecha ── -->
+    <main>
+        <div class="card">
+            <div class="card-title">Progreso en tiempo real</div>
+
+            <div class="epoch-info" id="epoch-info">En espera…</div>
+            <div class="pbar-wrap"><div class="pbar" id="pbar"></div></div>
+
+            <canvas id="chart" height="150"></canvas>
+
+            <div class="log" id="log"
+            ><span style="color:var(--muted)">▸ Pulsa "Iniciar entrenamiento" para entrenar el MLP (h=4, 200 épocas).</span></div>
+
+            <div id="resultados" class="hidden">
+                <div class="result-grid">
+                    <div class="result-card">
+                        <div class="result-val" id="res-acc">—</div>
+                        <div class="result-label">Exactitud en TEST</div>
+                    </div>
+                    <div class="result-card">
+                        <div class="result-val sm" id="res-gc">—</div>
+                        <div class="result-label">Error gradiente (p99)</div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </main>
+
+</div>
+
+<script>
+/* ── Configuración fija del protocolo ── */
+const CFG = { epocas: 200, h: 4, lr: 0.10, batchSize: 32 };
+
+function logLine(html) {
+    const el = document.getElementById('log');
+    el.innerHTML += html + '\n';
+    el.scrollTop = el.scrollHeight;
+}
+
+/* ── Mini chart (canvas 2D) ── */
+const CD = { accs: [] };
+
+function drawChart() {
+    const canvas = document.getElementById('chart');
+    const ctx    = canvas.getContext('2d');
+    const W      = canvas.parentElement.clientWidth - 32;
+    const H      = canvas.height;
+    canvas.width = W;
+
+    ctx.fillStyle = '#0d1117';
+    ctx.fillRect(0, 0, W, H);
+
+    const accs = CD.accs;
+    if (accs.length < 1) return;
+
+    const pad  = { t: 12, b: 26, l: 46, r: 18 };
+    const gW   = W - pad.l - pad.r;
+    const gH   = H - pad.t - pad.b;
+    const epTotal = CFG.epocas;
+
+    // Grid & y-labels
+    ctx.font = '10px monospace';
+    [0, 25, 50, 75, 100].forEach(v => {
+        const y = pad.t + gH - (v / 100) * gH;
+        ctx.fillStyle  = '#8b949e';
+        ctx.textAlign  = 'right';
+        ctx.fillText(v + '%', pad.l - 5, y + 3);
+        ctx.strokeStyle = '#1c2128';
+        ctx.setLineDash([2, 4]);
+        ctx.lineWidth = 1;
+        ctx.beginPath(); ctx.moveTo(pad.l, y); ctx.lineTo(pad.l + gW, y); ctx.stroke();
+    });
+    ctx.setLineDash([]);
+
+    // Axes
+    ctx.strokeStyle = '#30363d'; ctx.lineWidth = 1;
+    ctx.beginPath(); ctx.moveTo(pad.l, pad.t); ctx.lineTo(pad.l, pad.t + gH); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(pad.l, pad.t + gH); ctx.lineTo(pad.l + gW, pad.t + gH); ctx.stroke();
+
+    // Accuracy line
+    const n = accs.length;
+    function toX(i) { return pad.l + (i / Math.max(epTotal - 1, 1)) * gW; }
+    function toY(v) { return pad.t + gH - (v / 100) * gH; }
+
+    ctx.strokeStyle = '#56d364'; ctx.lineWidth = 2;
+    ctx.beginPath();
+    accs.forEach((v, i) => {
+        i === 0 ? ctx.moveTo(toX(i), toY(v)) : ctx.lineTo(toX(i), toY(v));
+    });
+    ctx.stroke();
+
+    // Dot at last point
+    const lx = toX(n - 1), ly = toY(accs[n - 1]);
+    ctx.fillStyle = '#56d364';
+    ctx.beginPath(); ctx.arc(lx, ly, 3.5, 0, 2 * Math.PI); ctx.fill();
+
+    // Last value label
+    ctx.fillStyle = '#56d364'; ctx.textAlign = 'left'; ctx.font = '10px monospace';
+    const label = accs[n - 1].toFixed(1) + '%';
+    const lx2   = Math.min(lx + 6, pad.l + gW - 36);
+    ctx.fillText(label, lx2, ly - 5);
+
+    // X-axis labels
+    ctx.fillStyle = '#8b949e'; ctx.textAlign = 'center';
+    [0, Math.round(epTotal / 2), epTotal].forEach(v => {
+        ctx.fillText(v, pad.l + (v / Math.max(epTotal, 1)) * gW, pad.t + gH + 16);
+    });
+
+    // Legend
+    ctx.fillStyle = '#56d364'; ctx.fillRect(pad.l, 2, 12, 7);
+    ctx.fillStyle = '#8b949e'; ctx.textAlign = 'left';
+    ctx.fillText('Exactitud en test', pad.l + 16, 10);
+}
+
+/* ── SSE training ── */
+let es = null;
+
+function iniciar() {
+    if (es) { es.close(); es = null; }
+
+    const { epocas, h, lr, batchSize } = CFG;
+
+    // Reset UI
+    document.getElementById('btn').disabled    = true;
+    document.getElementById('btn').textContent = '⏳ Entrenando…';
+    document.getElementById('resultados').classList.add('hidden');
+    document.getElementById('pbar').style.width = '0%';
+    document.getElementById('epoch-info').textContent = 'Cargando datos…';
+    document.getElementById('log').innerHTML = '';
+    CD.accs = [];
+    drawChart();
+
+    const url = `/entrenar?epocas=${epocas}&lr=${lr}&batch_size=${batchSize}&h=${h}`;
+    es = new EventSource(url);
+
+    es.onmessage = function (e) {
+        const d = JSON.parse(e.data);
+
+        if (d.tipo === 'inicio') {
+            logLine('<span style="color:var(--green)">▸ Dataset cargado. Entrenamiento iniciado.</span>');
+            logLine('<span style="color:var(--muted)">  Época    Pérdida    Acc. TEST</span>');
+            logLine('<span style="color:var(--muted)">  ─────    ───────    ─────────</span>');
+
+        } else if (d.tipo === 'epoca') {
+            const pct = (d.epoca / CFG.epocas * 100).toFixed(1);
+            document.getElementById('pbar').style.width = pct + '%';
+            document.getElementById('epoch-info').textContent =
+                `Época ${d.epoca} / ${CFG.epocas}  ·  ${pct} %  completado`;
+
+            CD.accs.push(d.acc_test);
+            drawChart();
+
+            const ep  = String(d.epoca).padStart(5, ' ');
+            const los = d.perdida.toFixed(4).padStart(9, ' ');
+            const acc = (d.acc_test.toFixed(2) + ' %').padStart(9, ' ');
+            logLine(
+                `  <span style="color:var(--muted)">${ep}</span>` +
+                `    <span style="color:var(--yellow)">${los}</span>` +
+                `    <span style="color:var(--green)">${acc}</span>`
+            );
+
+        } else if (d.tipo === 'fin') {
+            document.getElementById('pbar').style.width = '100%';
+            document.getElementById('epoch-info').textContent = '✔ Entrenamiento completado';
+            logLine('');
+            logLine(`<span style="color:var(--green)">✔ Exactitud final en TEST : ${d.acc_final.toFixed(2)} %</span>`);
+            logLine(`<span style="color:var(--green)">✔ Error gradiente (p99)   : ${d.gc_error.toExponential(2)}</span>`);
+
+            document.getElementById('res-acc').textContent = d.acc_final.toFixed(2) + ' %';
+            document.getElementById('res-gc').textContent  = d.gc_error.toExponential(2);
+            document.getElementById('resultados').classList.remove('hidden');
+
+            document.getElementById('btn').disabled    = false;
+            document.getElementById('btn').textContent = '↺ Volver a entrenar';
+            es.close(); es = null;
+        }
+    };
+
+    es.onerror = function () {
+        logLine('<span style="color:var(--accent)">✖ Error de conexión con el servidor.</span>');
+        document.getElementById('btn').disabled    = false;
+        document.getElementById('btn').textContent = '▶ Iniciar entrenamiento';
+        if (es) { es.close(); es = null; }
+    };
+}
+
+// Dibuja el canvas vacío al cargar
+window.addEventListener('load', drawChart);
+window.addEventListener('resize', drawChart);
+</script>
+</body>
+</html>

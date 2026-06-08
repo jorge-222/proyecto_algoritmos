@@ -25,7 +25,7 @@ def _perdida_por_muestra(red, X, Y_onehot):
     return -np.sum(Y_onehot * np.log(probs + eps), axis=1)
 
 
-def entrenar_por_epocas(n_hidden=64, lr=0.1, epochs=60,
+def entrenar_por_epocas(n_hidden=4, lr=0.1, epochs=60,
                         batch_size=32, seed=42):
     """
     Entrenamiento uniforme estandar.
@@ -48,7 +48,7 @@ def entrenar_por_epocas(n_hidden=64, lr=0.1, epochs=60,
     return accs
 
 
-def entrenar_hardmining(n_hidden=64, lr=0.1, epochs=60,
+def entrenar_hardmining(n_hidden=4, lr=0.1, epochs=60,
                         batch_size=32, top_pct=0.20, seed=42):
     """
     Entrenamiento con hard mining (oversampling del top_pct% mas dificil).

@@ -49,7 +49,7 @@ def guardar(nombre):
 # 1. Cola vs generador
 # ==================================================================== #
 print("=== Experimento 1: cola vs generador ===")
-t_cola, t_gen = medir_tiempos_cola_vs_gen(epochs=40)
+t_cola, t_gen = medir_tiempos_cola_vs_gen(n_hidden=4, epochs=40)
 
 media_cola = float(np.mean(t_cola)) * 1e3
 media_gen  = float(np.mean(t_gen))  * 1e3
@@ -77,7 +77,7 @@ guardar("f3_cola_vs_gen.png")
 # 2. Hash vs recomputing (hard mining)
 # ==================================================================== #
 print("\n=== Experimento 2: hash vs recomputing ===")
-t_hash, t_recomp = medir_tiempos_hash_vs_recomp(epochs=40)
+t_hash, t_recomp = medir_tiempos_hash_vs_recomp(n_hidden=4, epochs=40)
 
 media_hash   = float(np.mean(t_hash))   * 1e3
 media_recomp = float(np.mean(t_recomp)) * 1e3
@@ -107,7 +107,7 @@ guardar("f3_hash_vs_recomp.png")
 # ==================================================================== #
 print("\n=== Experimento 3+4: poda ===")
 
-red_base, acc_base, _ = entrenar(n_hidden=64, lr=0.1, epochs=40,
+red_base, acc_base, _ = entrenar(n_hidden=4, lr=0.1, epochs=200,
                                   batch_size=32, verbose=False)
 _, _, X_test, y_test, _, _ = cargar_datos(seed=42)
 

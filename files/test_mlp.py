@@ -51,8 +51,8 @@ def test_one_hot():
 
 
 def test_entrenamiento_aprende():
-    # entrenamiento corto: debe superar claramente el azar (0.1) y el 85%
-    _, acc, _ = entrenar(epochs=30, verbose=False)
+    # h=4 (protocolo): necesita ~200 epocas para superar el 85 %
+    _, acc, _ = entrenar(epochs=200, verbose=False)
     assert acc > 0.85, f"exactitud insuficiente: {acc:.3f}"
 
 

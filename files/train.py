@@ -35,7 +35,7 @@ def exactitud(red, X, y):
     return float(np.mean(red.predict(X) == y))
 
 
-def entrenar(n_hidden=64, lr=0.1, epochs=100, batch_size=32, seed=42, verbose=True):
+def entrenar(n_hidden=4, lr=0.1, epochs=200, batch_size=32, seed=42, verbose=True):
     X_train, y_train, X_test, y_test, _, _ = cargar_datos(seed=seed)
     Y_train = one_hot(y_train, 10)
 

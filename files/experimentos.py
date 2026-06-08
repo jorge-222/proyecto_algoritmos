@@ -72,10 +72,10 @@ def n_params(h):
 filas = []   # (experimento, param_nombre, param_valor, tiempo_s, exactitud)
 
 # ================================================================== #
-# Experimento 1: variar h  (B=32, E=30)
+# Experimento 1: variar h  (B=32, E=200)
 # ================================================================== #
-hs = [8, 16, 32, 64, 128, 256, 512]
-B_fijo, E_fijo, lr = 32, 30, 0.1
+hs = [2, 3, 4, 5, 6, 8, 16, 32, 64, 128, 256, 512]
+B_fijo, E_fijo, lr = 32, 200, 0.1
 
 print("=== Experimento 1: variar h ===")
 tiempos_h, accs_h = [], []
@@ -90,7 +90,7 @@ for h in hs:
 # Experimento 2: variar B  (h=64, E=30)
 # ================================================================== #
 Bs = [4, 8, 16, 32, 64, 128, 256]
-h_fijo = 64
+h_fijo = 4
 
 print("\n=== Experimento 2: variar B ===")
 tiempos_B, accs_B = [], []
@@ -104,13 +104,14 @@ for B in Bs:
 # ================================================================== #
 # Experimento 3: variar E  (h=64, B=32)
 # ================================================================== #
-Es = [10, 20, 40, 60, 80, 100]
+Es = [10, 20, 40, 80, 120, 160, 200]
 
 print("\n=== Experimento 3: variar E ===")
-tiempos_E = []
+tiempos_E, accs_E = [], []
 for E in Es:
     t, acc = entrenar_y_medir(h_fijo, lr, E, B_fijo)
     tiempos_E.append(t)
+    accs_E.append(acc)
     filas.append(("E", E, t, acc))
     print(f"  E={E:4d} | tiempo={t:.3f}s | acc={acc:.4f}")
 
@@ -148,10 +149,22 @@ coef = np.polyfit(hs, tiempos_h, 1)
 x_fit = np.linspace(min(hs), max(hs), 200)
 ax.plot(x_fit, np.polyval(coef, x_fit), "--", color="tomato",
         label=f"ajuste lineal (pendiente={coef[0]*1000:.3f} ms/unidad-h)")
+# Marcar h=4 como modelo elegido
+idx4 = hs.index(4)
+ax.axvline(4, color="limegreen", linestyle=":", linewidth=1.5,
+           label="h=4 (modelo del protocolo)")
+ax2 = ax.twinx()
+ax2.plot(hs, accs_h, "s--", color="darkorange", alpha=0.8, label="exactitud test")
+ax2.axhline(0.85, color="crimson", linestyle="-.", linewidth=1.2,
+            label="Meta 85 %")
+ax2.set_ylabel("Exactitud en test", color="darkorange")
+ax2.tick_params(axis="y", labelcolor="darkorange")
 ax.set_xlabel("Neuronas ocultas h")
 ax.set_ylabel("Tiempo de entrenamiento (s)")
-ax.set_title("Tiempo vs h  (B=32, E=30)")
-ax.legend()
+ax.set_title("Tiempo y exactitud vs h  (B=32, E=200)")
+lines1, labels1 = ax.get_legend_handles_labels()
+lines2, labels2 = ax2.get_legend_handles_labels()
+ax.legend(lines1 + lines2, labels1 + labels2, loc="upper left", fontsize=7)
 guardar("tiempo_vs_h.png")
 
 # --- 2. tiempo_vs_B ---
@@ -165,18 +178,28 @@ ax2 = ax1.twinx()
 ax2.plot(Bs, accs_B, "s--", color=color2, label="exactitud")
 ax2.set_ylabel("Exactitud en test", color=color2)
 ax2.tick_params(axis="y", labelcolor=color2)
-ax1.set_title("Tiempo y exactitud vs B  (h=64, E=30)")
+ax1.set_title("Tiempo y exactitud vs B  (h=4, E=200)")
 lines1, labels1 = ax1.get_legend_handles_labels()
 lines2, labels2 = ax2.get_legend_handles_labels()
 ax1.legend(lines1 + lines2, labels1 + labels2, loc="center right")
 guardar("tiempo_vs_B.png")
 
-# --- 3. tiempo_vs_E ---
-fig, ax = plt.subplots()
-ax.plot(Es, tiempos_E, "o-", color="steelblue")
-ax.set_xlabel("Épocas E")
-ax.set_ylabel("Tiempo de entrenamiento (s)")
-ax.set_title("Tiempo vs E  (h=64, B=32)")
+# --- 3. tiempo_vs_E con exactitud ---
+fig, ax1 = plt.subplots()
+ax1.plot(Es, tiempos_E, "o-", color="steelblue", label="tiempo")
+ax1.set_xlabel("Épocas E")
+ax1.set_ylabel("Tiempo de entrenamiento (s)", color="steelblue")
+ax1.tick_params(axis="y", labelcolor="steelblue")
+ax2 = ax1.twinx()
+ax2.plot(Es, accs_E, "s--", color="darkorange", label="exactitud test")
+ax2.axhline(0.85, color="crimson", linestyle="-.", linewidth=1.2,
+            label="Meta 85 %")
+ax2.set_ylabel("Exactitud en test", color="darkorange")
+ax2.tick_params(axis="y", labelcolor="darkorange")
+ax1.set_title("Tiempo y exactitud vs E  (h=4, B=32)")
+lines1, labels1 = ax1.get_legend_handles_labels()
+lines2, labels2 = ax2.get_legend_handles_labels()
+ax1.legend(lines1 + lines2, labels1 + labels2, loc="center right", fontsize=8)
 guardar("tiempo_vs_E.png")
 
 # --- 4. memoria_vs_h ---
